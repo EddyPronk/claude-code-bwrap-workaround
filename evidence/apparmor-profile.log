@@ -1,0 +1,217 @@
+# tests/vm-evidence.sh, 2026-12-10
+== 1. stock AppArmor (before)
+Claude Code: 2.1.341 (Claude Code); kernel 7.0.0-48-generic; bubblewrap 0.11.1
+bwrap resolves to: /usr/bin/bwrap
+bwrap's child runs as: bwrap//&unpriv_bwrap (enforce)
+/etc/apparmor.d/bwrap: absent; /etc/apparmor.d/disable/bwrap-userns-restrict: absent; apparmor_restrict_unprivileged_userns=1
+$ python3 /home/ubuntu/claude-code-bwrap-workaround/probe.py
+Exit code 1
+apply-seccomp: write /proc/self/setgroups (nested userns is capability-restricted; caller must provide CAP_SYS_ADMIN): Permission denied
+$ ps -eo pid,ppid,comm
+Exit code 1
+apply-seccomp: write /proc/self/setgroups (nested userns is capability-restricted; caller must provide CAP_SYS_ADMIN): Permission denied
+$ cat /proc/sys/user/max_user_namespaces
+Exit code 1
+apply-seccomp: write /proc/self/setgroups (nested userns is capability-restricted; caller must provide CAP_SYS_ADMIN): Permission denied
+$ python3 /home/ubuntu/claude-code-bwrap-workaround/probe.py
+Exit code 1
+apply-seccomp: write /proc/self/setgroups (nested userns is capability-restricted; caller must provide CAP_SYS_ADMIN): Permission denied
+$ ps -eo pid,ppid,comm
+Exit code 1
+apply-seccomp: write /proc/self/setgroups (nested userns is capability-restricted; caller must provide CAP_SYS_ADMIN): Permission denied
+$ cat /proc/sys/user/max_user_namespaces
+Exit code 1
+apply-seccomp: write /proc/self/setgroups (nested userns is capability-restricted; caller must provide CAP_SYS_ADMIN): Permission denied
+  FAIL: ^Seccomp: 2 
+  FAIL: ^socket\(AF_UNIX\) +EPERM
+  FAIL: ^socket\(AF_INET\) +ok
+  FAIL: ^io_uring_setup +EPERM
+  FAIL: ^a thread .* ok
+  FAIL: ^fork +ok
+  FAIL: ^0$
+  FAIL: matches apply-seccomp:
+  pass: no dangerouslyDisableSandbox
+  pass: no  socat$
+  pass: no  bwrap$
+
+verify-apparmor-profile.sh: some checks FAILED
+exit 1
+
+== 2. sudo bash tests/apparmor-profile.sh apply (as ubuntu)
+bwrap's child runs as: bwrap (unconfined)
+/etc/apparmor.d/bwrap: present; /etc/apparmor.d/disable/bwrap-userns-restrict: present; apparmor_restrict_unprivileged_userns=1
+
+== 3. after apply
+Claude Code: 2.1.341 (Claude Code); kernel 7.0.0-48-generic; bubblewrap 0.11.1
+bwrap resolves to: /usr/bin/bwrap
+bwrap's child runs as: bwrap (unconfined)
+/etc/apparmor.d/bwrap: present; /etc/apparmor.d/disable/bwrap-userns-restrict: present; apparmor_restrict_unprivileged_userns=1
+$ python3 /home/ubuntu/claude-code-bwrap-workaround/probe.py
+Seccomp: 2   Seccomp_filters: 2
+socket(AF_UNIX)                          EPERM
+socket(AF_VSOCK)                         EPERM
+socket(AF_INET)                          ok
+socketpair(AF_UNIX)                      ok
+io_uring_setup                           EPERM
+io_uring_enter                           EPERM
+io_uring_register                        EPERM
+unshare(CLONE_NEWUSER)                   EPERM
+unshare(CLONE_NEWNS)                     EPERM
+unshare(UNSHARE_EMPTY_MNTNS)             EPERM
+clone(CLONE_NEWUSER)                     EPERM
+clone(CLONE_NEWNS)                       EPERM
+clone3                                   ENOSYS
+setns                                    EPERM
+mount                                    EPERM
+umount2                                  EPERM
+pivot_root                               EPERM
+open_tree                                EPERM
+move_mount                               EPERM
+fsopen                                   EPERM
+fsconfig                                 EPERM
+fsmount                                  EPERM
+fspick                                   EPERM
+mount_setattr                            EPERM
+open_tree_attr                           EPERM
+a thread (clone, via clone3 fallback)    ok
+fork                                     ok
+$ ps -eo pid,ppid,comm
+    PID    PPID COMMAND
+      1       0 3
+      2       1 bash
+      3       2 ps
+$ cat /proc/sys/user/max_user_namespaces
+0
+  pass: ^Seccomp: 2 
+  pass: ^socket\(AF_UNIX\) +EPERM
+  pass: ^socket\(AF_INET\) +ok
+  pass: ^io_uring_setup +EPERM
+  pass: ^a thread .* ok
+  pass: ^fork +ok
+  pass: ^0$
+  pass: no apply-seccomp:
+  pass: no dangerouslyDisableSandbox
+  pass: no  socat$
+  pass: no  bwrap$
+
+verify-apparmor-profile.sh: all checks passed
+exit 0
+
+== 4. after a reboot (up 0 minutes)
+== 4. after a reboot
+Claude Code: 2.1.341 (Claude Code); kernel 7.0.0-48-generic; bubblewrap 0.11.1
+bwrap resolves to: /usr/bin/bwrap
+bwrap's child runs as: bwrap (unconfined)
+/etc/apparmor.d/bwrap: present; /etc/apparmor.d/disable/bwrap-userns-restrict: present; apparmor_restrict_unprivileged_userns=1
+$ python3 /home/ubuntu/claude-code-bwrap-workaround/probe.py
+Seccomp: 2   Seccomp_filters: 2
+socket(AF_UNIX)                          EPERM
+socket(AF_VSOCK)                         EPERM
+socket(AF_INET)                          ok
+socketpair(AF_UNIX)                      ok
+io_uring_setup                           EPERM
+io_uring_enter                           EPERM
+io_uring_register                        EPERM
+unshare(CLONE_NEWUSER)                   EPERM
+unshare(CLONE_NEWNS)                     EPERM
+unshare(UNSHARE_EMPTY_MNTNS)             EPERM
+clone(CLONE_NEWUSER)                     EPERM
+clone(CLONE_NEWNS)                       EPERM
+clone3                                   ENOSYS
+setns                                    EPERM
+mount                                    EPERM
+umount2                                  EPERM
+pivot_root                               EPERM
+open_tree                                EPERM
+move_mount                               EPERM
+fsopen                                   EPERM
+fsconfig                                 EPERM
+fsmount                                  EPERM
+fspick                                   EPERM
+mount_setattr                            EPERM
+open_tree_attr                           EPERM
+a thread (clone, via clone3 fallback)    ok
+fork                                     ok
+$ ps -eo pid,ppid,comm
+    PID    PPID COMMAND
+      1       0 3
+      2       1 bash
+      3       2 ps
+$ cat /proc/sys/user/max_user_namespaces
+0
+  pass: ^Seccomp: 2 
+  pass: ^socket\(AF_UNIX\) +EPERM
+  pass: ^socket\(AF_INET\) +ok
+  pass: ^io_uring_setup +EPERM
+  pass: ^a thread .* ok
+  pass: ^fork +ok
+  pass: ^0$
+  pass: no apply-seccomp:
+  pass: no dangerouslyDisableSandbox
+  pass: no  socat$
+  pass: no  bwrap$
+
+verify-apparmor-profile.sh: all checks passed
+exit 0
+
+== 5. sudo bash tests/apparmor-profile.sh revert (as ubuntu)
+bwrap's child runs as: bwrap//&unpriv_bwrap (enforce)
+/etc/apparmor.d/bwrap: absent; /etc/apparmor.d/disable/bwrap-userns-restrict: absent; apparmor_restrict_unprivileged_userns=1
+
+== 6. after revert
+Claude Code: 2.1.341 (Claude Code); kernel 7.0.0-48-generic; bubblewrap 0.11.1
+bwrap resolves to: /usr/bin/bwrap
+bwrap's child runs as: bwrap//&unpriv_bwrap (enforce)
+/etc/apparmor.d/bwrap: absent; /etc/apparmor.d/disable/bwrap-userns-restrict: absent; apparmor_restrict_unprivileged_userns=1
+$ python3 /home/ubuntu/claude-code-bwrap-workaround/probe.py
+Exit code 1
+apply-seccomp: write /proc/self/setgroups (nested userns is capability-restricted; caller must provide CAP_SYS_ADMIN): Permission denied
+$ ps -eo pid,ppid,comm
+Exit code 1
+apply-seccomp: write /proc/self/setgroups (nested userns is capability-restricted; caller must provide CAP_SYS_ADMIN): Permission denied
+$ cat /proc/sys/user/max_user_namespaces
+Exit code 1
+apply-seccomp: write /proc/self/setgroups (nested userns is capability-restricted; caller must provide CAP_SYS_ADMIN): Permission denied
+$ python3 /home/ubuntu/claude-code-bwrap-workaround/probe.py
+Exit code 1
+apply-seccomp: write /proc/self/setgroups (nested userns is capability-restricted; caller must provide CAP_SYS_ADMIN): Permission denied
+$ ps -eo pid,ppid,comm
+Exit code 1
+apply-seccomp: write /proc/self/setgroups (nested userns is capability-restricted; caller must provide CAP_SYS_ADMIN): Permission denied
+$ cat /proc/sys/user/max_user_namespaces
+Exit code 1
+apply-seccomp: write /proc/self/setgroups (nested userns is capability-restricted; caller must provide CAP_SYS_ADMIN): Permission denied
+  FAIL: ^Seccomp: 2 
+  FAIL: ^socket\(AF_UNIX\) +EPERM
+  FAIL: ^socket\(AF_INET\) +ok
+  FAIL: ^io_uring_setup +EPERM
+  FAIL: ^a thread .* ok
+  FAIL: ^fork +ok
+  FAIL: ^0$
+  FAIL: matches apply-seccomp:
+  pass: no dangerouslyDisableSandbox
+  pass: no  socat$
+  pass: no  bwrap$
+
+verify-apparmor-profile.sh: some checks FAILED
+exit 1
+
+== 7. what the change opens for any user's bwrap, outside Claude Code (as the unprivileged test user)
+$ bwrap --unshare-user --uid 0 --cap-add ALL --dev-bind / / --proc /proc sh -c "
+    unshare -m sh -c \"mount -t tmpfs t /mnt && echo new mount ns + tmpfs mount: ok\"
+    unshare -n sh -c \"ip link add d0 type dummy && echo netns + create interface: ok\"
+    unshare -Ur sh -c \"cat /proc/self/attr/current; grep CapEff /proc/self/status\""
+-- stock AppArmor
+   unshare: unshare failed: Operation not permitted
+   unshare: unshare failed: Operation not permitted
+   unshare: write failed /proc/self/uid_map: Operation not permitted
+   -- unshare -Ur without bwrap:
+   unshare: write failed /proc/self/uid_map: Operation not permitted
+-- after apparmor-profile.sh apply
+   new mount ns + tmpfs mount: ok
+   netns + create interface: ok
+   bwrap (unconfined)
+   CapEff:	000001ffffffffff
+   -- unshare -Ur without bwrap:
+   unshare: write failed /proc/self/uid_map: Operation not permitted
+bwrap's child runs as: bwrap//&unpriv_bwrap (enforce)

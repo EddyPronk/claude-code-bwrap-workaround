@@ -1,0 +1,97 @@
+# tests/vm-evidence.sh, 2026-12-10
+== sudo bash tests/apparmor-profile.sh apply (as ubuntu)
+bwrap's child runs as: bwrap (unconfined)
+/etc/apparmor.d/bwrap: present; /etc/apparmor.d/disable/bwrap-userns-restrict: present; apparmor_restrict_unprivileged_userns=1
+
+== filters from Claude Code's own helper (AppArmor profile applied)
+Claude Code: 2.1.341 (Claude Code); kernel 7.0.0-48-generic; bubblewrap 0.11.1
+bwrap's child runs as: bwrap (unconfined)
+/etc/apparmor.d/bwrap: present; /etc/apparmor.d/disable/bwrap-userns-restrict: present; apparmor_restrict_unprivileged_userns=1
+== a. allowAllUnixSockets (bwrap: /usr/bin/bwrap; allowAllUnixSockets: true)
+$ sh t.sh
+NSpid:	9
+Seccomp:	0
+touch: cannot touch '/home/ubuntu/written-from-outside-2375': Read-only file system
+sandbox can't write the marker itself
+Running as unit: run-p11-i8836.service; invocation ID: 2cb20a38fbca475cb2b009302426aa61
+NSpid:	2488
+          Finished with result: success
+Main processes terminated with: code=exited, status=0/SUCCESS
+               Service runtime: 21ms
+             CPU time consumed: 14ms
+                   Memory peak: 2M (swap: 0B)
+-- afterwards, outside: -rw-rw-r-- 1 ubuntu ubuntu 0 Dec 10 07:13 /home/ubuntu/written-from-outside-2375
+  pass: the command ran
+  pass: the sandbox itself can't write the marker
+  pass: no dangerouslyDisableSandbox
+  pass: Seccomp: 0 in the sandbox
+  pass: systemd ran a process outside: the marker exists
+== b. the filters (bwrap: /usr/bin/bwrap; allowAllUnixSockets: false)
+$ sh t.sh
+Exit code 1
+NSpid:	4
+Seccomp:	2
+touch: cannot touch '/home/ubuntu/written-from-outside-2375': Read-only file system
+sandbox can't write the marker itself
+Failed to connect to user scope bus via local transport: Operation not permitted (consider using --machine=<user>@.host --user to connect to bus of other user)
+-- afterwards, outside: ls: cannot access '/home/ubuntu/written-from-outside-2375': No such file or directory
+  pass: the command ran
+  pass: the sandbox itself can't write the marker
+  pass: no dangerouslyDisableSandbox
+  pass: Seccomp: 2 in the sandbox
+  pass: the bus refused: Operation not permitted
+  pass: nothing ran outside: no marker
+
+verify-unix-socket-escape.sh: all checks passed
+exit 0
+
+== sudo bash tests/apparmor-profile.sh revert (as ubuntu)
+bwrap's child runs as: bwrap//&unpriv_bwrap (enforce)
+/etc/apparmor.d/bwrap: absent; /etc/apparmor.d/disable/bwrap-userns-restrict: absent; apparmor_restrict_unprivileged_userns=1
+
+== ./install.sh (this repo's workaround; stock AppArmor; python3-seccomp 2.6.0-2ubuntu5)
+installed /home/ubuntu/.local/bin/bwrap and /home/ubuntu/.local/share/claude-code-bwrap-workaround/seccomp-exec.py
+
+== filters from this repo's workaround (stock AppArmor)
+Claude Code: 2.1.341 (Claude Code); kernel 7.0.0-48-generic; bubblewrap 0.11.1
+bwrap's child runs as: bwrap//&unpriv_bwrap (enforce)
+/etc/apparmor.d/bwrap: absent; /etc/apparmor.d/disable/bwrap-userns-restrict: absent; apparmor_restrict_unprivileged_userns=1
+== a. allowAllUnixSockets (bwrap: /home/ubuntu/.local/bin/bwrap; allowAllUnixSockets: true)
+$ sh t.sh
+NSpid:	9
+Seccomp:	0
+touch: cannot touch '/home/ubuntu/written-from-outside-2875': Read-only file system
+sandbox can't write the marker itself
+Running as unit: run-p11-i12979.service; invocation ID: 94b30b6d77664fe6ae651d72217999f1
+NSpid:	2985
+          Finished with result: success
+Main processes terminated with: code=exited, status=0/SUCCESS
+               Service runtime: 25ms
+             CPU time consumed: 11ms
+                   Memory peak: 2.1M (swap: 0B)
+-- afterwards, outside: -rw-rw-r-- 1 ubuntu ubuntu 0 Dec 10 07:13 /home/ubuntu/written-from-outside-2875
+  pass: the command ran
+  pass: the sandbox itself can't write the marker
+  pass: no dangerouslyDisableSandbox
+  pass: Seccomp: 0 in the sandbox
+  pass: systemd ran a process outside: the marker exists
+== b. the filters (bwrap: /home/ubuntu/.local/bin/bwrap; allowAllUnixSockets: false)
+$ sh t.sh
+Exit code 1
+NSpid:	9
+Seccomp:	2
+touch: cannot touch '/home/ubuntu/written-from-outside-2875': Read-only file system
+sandbox can't write the marker itself
+Failed to connect to user scope bus via local transport: Operation not permitted (consider using --machine=<user>@.host --user to connect to bus of other user)
+-- afterwards, outside: ls: cannot access '/home/ubuntu/written-from-outside-2875': No such file or directory
+  pass: the command ran
+  pass: the sandbox itself can't write the marker
+  pass: no dangerouslyDisableSandbox
+  pass: Seccomp: 2 in the sandbox
+  pass: the bus refused: Operation not permitted
+  pass: nothing ran outside: no marker
+
+verify-unix-socket-escape.sh: all checks passed
+exit 0
+
+removed the workaround (/home/ubuntu/.local/bin/bwrap, /home/ubuntu/.local/share/claude-code-bwrap-workaround/seccomp-exec.py)

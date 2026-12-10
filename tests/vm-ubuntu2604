@@ -1,0 +1,162 @@
+#!/bin/bash
+# vm-ubuntu2604 — the fresh Ubuntu 26.04 VM the evidence was recorded in (tests/verify.sh runs inside it).
+#
+#   tests/vm-ubuntu2604 create          make it (downloads and checks the cloud image if needed)
+#   tests/vm-ubuntu2604 start           start it and wait for SSH
+#   tests/vm-ubuntu2604 stop [--force]  shut it down (--force: power off)
+#   tests/vm-ubuntu2604 status          state, autostart, SSH, uptime
+#   tests/vm-ubuntu2604 ssh [USER] [CMD...]   log in as epronk (default) or ubuntu (admin)
+#   tests/vm-ubuntu2604 remove [--key]  delete the VM and its disk (--key: its SSH key too)
+#
+# Runs on the host, not in a container: it needs /dev/kvm and libvirt's session (qemu:///session,
+# no root). From Claude Code with its sandbox on, run it with the sandbox lifted.
+set -euo pipefail
+
+NAME=ubuntu2604
+PORT=2222
+CONNECT=qemu:///session
+IMAGES=$HOME/.local/share/libvirt/images
+DISK=$IMAGES/$NAME.qcow2
+SEED=$IMAGES/$NAME-seed.iso
+KEY=$HOME/.ssh/id_ed25519_$NAME
+BASE_URL=https://cloud-images.ubuntu.com/releases/resolute/release
+BASE_IMG=ubuntu-26.04-server-cloudimg-amd64.img
+
+die() { echo "vm-ubuntu2604: $*" >&2; exit 1; }
+virsh_() { virsh -c "$CONNECT" "$@"; }
+exists() { virsh_ dominfo "$NAME" >/dev/null 2>&1; }
+state() { virsh_ domstate "$NAME" 2>/dev/null | head -n 1; }
+ssh_opts() { echo -p "$PORT" -i "$KEY" -o IdentitiesOnly=yes -o ConnectTimeout=5 -o StrictHostKeyChecking=accept-new; }
+own_key() {   # the key at $KEY is one this script made (its comment is $NAME-vm): only those are used or removed
+    [ -f "$KEY" ] && [ -f "$KEY.pub" ] && [ "$(cut -d' ' -f3 "$KEY.pub")" = "$NAME-vm" ]
+}
+reachable() { ssh $(ssh_opts) -o BatchMode=yes "${1:-ubuntu}@127.0.0.1" true 2>/dev/null; }
+wait_ssh() {
+    for _ in $(seq 1 60); do reachable && return 0; sleep 5; done
+    die "no SSH on 127.0.0.1:$PORT after 5 minutes"
+}
+
+[ ! -f /run/.containerenv ] || die "run this on the host: it needs /dev/kvm"
+
+cmd=${1:-status}; shift || true
+case $cmd in
+create)
+    exists && die "$NAME exists already: '$0 remove' first to make it again"
+    # First, before any download: a key only for this VM, no passphrase (SSH is bound to 127.0.0.1).
+    if [ -e "$KEY" ] || [ -e "$KEY.pub" ]; then
+        own_key || die "$KEY exists but isn't this script's key (comment $NAME-vm): move it away first"
+    else
+        ssh-keygen -q -t ed25519 -N "" -C "$NAME-vm" -f "$KEY"
+    fi
+    mkdir -p "$IMAGES"
+    # The cloud image, checked against Ubuntu's checksum list each time.
+    if [ ! -f "$IMAGES/$BASE_IMG" ]; then
+        curl -fL --progress-bar -o "$IMAGES/$BASE_IMG.part" "$BASE_URL/$BASE_IMG"
+        mv "$IMAGES/$BASE_IMG.part" "$IMAGES/$BASE_IMG"
+    fi
+    curl -fsSL "$BASE_URL/SHA256SUMS" | grep " \*\?$BASE_IMG\$" \
+        | sed "s|\*\?$BASE_IMG\$|$IMAGES/$BASE_IMG|" | sha256sum -c -
+    # A disk of its own (a full copy), 40 GB.
+    qemu-img convert -O qcow2 "$IMAGES/$BASE_IMG" "$DISK"
+    qemu-img resize -q "$DISK" 40G
+    ssh-keygen -R "[127.0.0.1]:$PORT" >/dev/null 2>&1 || true   # a previous VM's host key
+    pub=$(cat "$KEY.pub")
+    work=$(mktemp -d)
+    cat >"$work/user-data" <<EOF
+#cloud-config
+hostname: $NAME
+ssh_pwauth: false
+users:
+  - default
+  - name: ubuntu
+    sudo: ALL=(ALL) NOPASSWD:ALL
+    shell: /bin/bash
+    lock_passwd: true
+    ssh_authorized_keys: ["$pub"]
+  - name: epronk
+    shell: /bin/bash
+    lock_passwd: true
+    ssh_authorized_keys: ["$pub"]
+# IPv6 doesn't get through passt here (IPv4 does): prefer IPv4 before anything is downloaded.
+bootcmd:
+  - [sh, -c, 'echo "Acquire::ForceIPv4 \"true\";" > /etc/apt/apt.conf.d/99force-ipv4']
+  - [sh, -c, 'grep -q "^precedence ::ffff:0:0/96" /etc/gai.conf || echo "precedence ::ffff:0:0/96  100" >> /etc/gai.conf']
+package_update: true
+packages: [podman, uidmap, passt, nodejs, npm, git, bubblewrap, socat, curl, ca-certificates, tmux]
+runcmd:
+  - [loginctl, enable-linger, epronk]
+  - [su, -, epronk, -c, 'curl -fsSL https://claude.ai/install.sh | bash && echo "export PATH=\"\$HOME/.local/bin:\$PATH\"" >> ~/.bashrc']
+EOF
+    printf 'instance-id: %s-%s\nlocal-hostname: %s\n' "$NAME" "$(date +%s)" "$NAME" >"$work/meta-data"
+    genisoimage -quiet -output "$SEED" -volid cidata -joliet -rock "$work/user-data" "$work/meta-data"
+    rm -rf "$work"
+    virt-install --connect "$CONNECT" --name "$NAME" --osinfo ubuntu24.04 --memory 6144 --vcpus 4 \
+        --disk "$DISK" --disk "$SEED",device=cdrom --import \
+        --network passt,portForward0.proto=tcp,portForward0.address=127.0.0.1,portForward0.range0.start=$PORT,portForward0.range0.to=22 \
+        --graphics none --serial pty --noautoconsole
+    virsh_ autostart "$NAME" >/dev/null
+    echo "waiting for SSH, then for cloud-init (packages, Claude Code: a few minutes)..."
+    wait_ssh
+    ssh $(ssh_opts) -o BatchMode=yes ubuntu@127.0.0.1 'cloud-init status --wait >/dev/null 2>&1; cloud-init status'
+    "$0" status
+    ;;
+start)
+    exists || die "no VM $NAME: '$0 create' makes it"
+    [ "$(state)" = running ] || virsh_ start "$NAME" >/dev/null
+    echo "starting; waiting for SSH..."
+    wait_ssh
+    echo "up: $0 ssh"
+    ;;
+stop)
+    exists || die "no VM $NAME"
+    [ "$(state)" = running ] || { echo "$NAME is $(state)"; exit 0; }
+    if [ "${1:-}" = --force ]; then virsh_ destroy "$NAME" >/dev/null; echo "powered off"; exit 0; fi
+    virsh_ shutdown "$NAME" >/dev/null
+    for _ in $(seq 1 24); do [ "$(state)" = "shut off" ] && { echo "shut down"; exit 0; }; sleep 5; done
+    die "still running after 2 minutes: '$0 stop --force' powers it off"
+    ;;
+status)
+    exists || { echo "$NAME: not created ('$0 create')"; exit 0; }
+    echo "$NAME: $(state), autostart $(virsh_ dominfo "$NAME" | awk '/^Autostart:/{print $2}')"
+    if [ "$(state)" = running ]; then
+        if reachable epronk; then
+            ssh $(ssh_opts) -o BatchMode=yes epronk@127.0.0.1 \
+                'echo "ssh: epronk@127.0.0.1:'"$PORT"' ok; $(uptime -p); disk $(df -h / | awk "NR==2{print \$3\" of \"\$2}"); claude $(~/.local/bin/claude --version 2>/dev/null | cut -d" " -f1)"'
+        else
+            echo "ssh: not answering yet on 127.0.0.1:$PORT"
+        fi
+    fi
+    ;;
+ssh)
+    user=${1:-epronk}; [ $# -gt 0 ] && shift
+    tty=(); [ -t 0 ] && tty=(-t)    # a terminal for tmux and interactive shells, when there is one
+    exec ssh $(ssh_opts) "${tty[@]}" "$user@127.0.0.1" "$@"
+    ;;
+remove)
+    if exists; then
+        [ "$(state)" = running ] && virsh_ destroy "$NAME" >/dev/null
+        virsh_ undefine "$NAME" >/dev/null
+        what="removed $NAME"
+    else
+        what="no VM $NAME"
+    fi
+    rm -f "$DISK" "$SEED"
+    ssh-keygen -R "[127.0.0.1]:$PORT" >/dev/null 2>&1 || true
+    if [ "${1:-}" = --key ]; then
+        if own_key; then rm -f "$KEY" "$KEY.pub"
+        elif [ -e "$KEY" ] || [ -e "$KEY.pub" ]; then echo "not removing $KEY: it isn't this script's key"; fi
+    fi
+    kept=()
+    [ -f "$IMAGES/$BASE_IMG" ] && kept+=("the cloud image $IMAGES/$BASE_IMG, for the next create")
+    [ -f "$KEY" ] && kept+=("the key $KEY")
+    if [ ${#kept[@]} -gt 0 ]; then
+        echo "$what; kept $(printf '%s; ' "${kept[@]}" | sed 's/; $//')"
+    else
+        echo "$what"
+    fi
+    ;;
+*)
+    sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'
+    exit 1
+    ;;
+esac
