@@ -47,6 +47,12 @@ check "a helper path with a space and a quote" "$out" "^Seccomp:.*2"
 out=$(BWRAP_WORKAROUND_HELPER=$tmp/missing.py claude_like 'echo RAN')
 check "a missing helper refuses to run the command" "$out" "^RAN$" not
 
+# Pass-through with an empty environment, as flatpak calls bwrap for ldconfig: no HOME (issue #1).
+out=$(env -i "$WRAPPER" --version 2>&1)
+check "pass-through works without HOME (--version)" "$out" "^bubblewrap "
+out=$(env -i "$WRAPPER" --ro-bind / / --dev /dev --proc /proc --unshare-pid --unshare-user -- /bin/echo PASSED 2>&1)
+check "pass-through works without HOME (a sandbox)" "$out" "^PASSED$"
+
 # install.sh with a bwrap in ~/.local/bin that isn't ours.
 home=$tmp/home
 mkdir -p "$home/.local/bin"

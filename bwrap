@@ -13,7 +13,6 @@
 # nothing is granted, only the namespace step is avoided.
 set -u
 REAL=/usr/bin/bwrap
-HELPER=${BWRAP_WORKAROUND_HELPER:-$HOME/.local/share/claude-code-bwrap-workaround/seccomp-exec.py}
 # The generated invocation: the helper, then the command as  /bin/bash -c '...'. Claude Code's script
 # puts it after its socat bridges, before any text of the command, so the first match is the generated
 # one; only that one is replaced (the command's own text is left as it is).
@@ -25,6 +24,9 @@ case $last in
     *"$MARK"*) ;;
     *) exec "$REAL" "$@" ;;
 esac
+# Set only here, after the pass-through: other callers may run bwrap without HOME (flatpak clears the
+# environment for its ldconfig step), and set -u would stop the script on it (issue #1).
+HELPER=${BWRAP_WORKAROUND_HELPER:-$HOME/.local/share/claude-code-bwrap-workaround/seccomp-exec.py}
 [ -r "$HELPER" ] || { echo "bwrap wrapper: $HELPER is missing; not running the command" >&2; exit 126; }
 printf -v helper_q '%q' "$HELPER"
 # python3 -I: isolated mode, so nothing from the environment (PYTHONPATH, a sitecustomize, user site

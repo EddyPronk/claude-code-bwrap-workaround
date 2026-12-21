@@ -138,7 +138,8 @@ as before.
 - [`evidence/wrapper-tests.log`](evidence/wrapper-tests.log): [`tests/wrapper-tests.sh`](tests/wrapper-tests.sh),
   the wrapper and `install.sh` without Claude Code: the filters apply, a `sitecustomize` on `PYTHONPATH`
   can't run first, the marker text inside a command is left alone, a helper path with a space and a
-  quote works, a missing helper refuses, `install.sh` won't replace or remove another `bwrap`.
+  quote works, a missing helper refuses, other calls pass through with an empty environment (no
+  `HOME`, as flatpak calls `bwrap`), `install.sh` won't replace or remove another `bwrap`.
 
 In `verify.log` the test user's home directory is shown as `/home/ubuntu`; nothing else was changed.
 
