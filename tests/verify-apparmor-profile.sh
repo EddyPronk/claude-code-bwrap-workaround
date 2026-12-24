@@ -44,7 +44,7 @@ settings='{"sandbox": {"enabled": true, "autoAllowBashIfSandboxed": true, "failI
   "allowUnsandboxedCommands": false, "network": {"allowAllUnixSockets": false}}}'
 claude -p "Run these Bash commands in the sandbox, one at a time. (1) python3 $repo/probe.py (2) ps -eo pid,ppid,comm (3) cat /proc/sys/user/max_user_namespaces" \
     --settings "$settings" --model haiku --permission-mode default \
-    --output-format stream-json --verbose 2>&1 \
+    --output-format stream-json --verbose </dev/null 2>&1 \
     | python3 -I "$repo/tests/results.py" | tee "$RESULTS"
 
 # The helper's own filters; which rules a given Claude Code version ships may differ, so the full

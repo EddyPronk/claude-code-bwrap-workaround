@@ -2,7 +2,8 @@
 # verify-unix-socket-escape.sh — why the unix filter matters: with allowAllUnixSockets (no seccomp
 # filter) a sandboxed command can ask systemd, over the user's D-Bus socket, to start a process
 # outside the sandbox; with the filters loaded it can't. Run as the signed-in test user, in a login
-# shell (from SSH: bash -l), with the filters available: this repo's workaround installed, or
+# shell (from SSH: bash -l), with the filters available: this repo's workaround installed (and, for
+# Claude Code 2.1.346 and later, sandbox.bwrapPath set to it: sudo ./bwrap-path.sh set), or
 # tests/apparmor-profile.sh applied.
 #   bash -l tests/verify-unix-socket-escape.sh LABEL 2>&1 | tee LOG
 #
@@ -31,11 +32,12 @@ check() {   # DESCRIPTION CONDITION...: run the test command, pass if it succeed
 }
 run() {   # LABEL ALLOW_ALL_UNIX_SOCKETS
     rm -f "$marker"
-    echo "== $1 (bwrap: $(command -v bwrap); allowAllUnixSockets: $2)"
+    echo "== $1 (bwrap on PATH: $(command -v bwrap); managed sandbox.bwrapPath:" \
+        "$("$repo/bwrap-path.sh" get | grep . || echo unset); allowAllUnixSockets: $2)"
     claude -p "Run exactly this one Bash command in the sandbox: sh t.sh" \
         --settings "{\"sandbox\": {\"enabled\": true, \"autoAllowBashIfSandboxed\": true,
           \"allowUnsandboxedCommands\": false, \"network\": {\"allowAllUnixSockets\": $2}}}" \
-        --model haiku --permission-mode default --output-format stream-json --verbose 2>&1 \
+        --model haiku --permission-mode default --output-format stream-json --verbose </dev/null 2>&1 \
         | python3 -I "$repo/tests/results.py" | tee "$RESULTS"
     echo "-- afterwards, outside: $(ls -l "$marker" 2>&1)"
     check "the command ran" grep -q '^\$ sh t.sh' "$RESULTS"
