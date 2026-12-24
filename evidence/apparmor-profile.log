@@ -1,6 +1,6 @@
-# tests/vm-evidence.sh, 2026-12-10
+# tests/vm-evidence.sh, 2026-12-24
 == 1. stock AppArmor (before)
-Claude Code: 2.1.341 (Claude Code); kernel 7.0.0-48-generic; bubblewrap 0.11.1
+Claude Code: 2.1.357 (Claude Code); kernel 7.0.0-48-generic; bubblewrap 0.11.1
 bwrap resolves to: /usr/bin/bwrap
 bwrap's child runs as: bwrap//&unpriv_bwrap (enforce)
 /etc/apparmor.d/bwrap: absent; /etc/apparmor.d/disable/bwrap-userns-restrict: absent; apparmor_restrict_unprivileged_userns=1
@@ -13,13 +13,7 @@ apply-seccomp: write /proc/self/setgroups (nested userns is capability-restricte
 $ cat /proc/sys/user/max_user_namespaces
 Exit code 1
 apply-seccomp: write /proc/self/setgroups (nested userns is capability-restricted; caller must provide CAP_SYS_ADMIN): Permission denied
-$ python3 /home/ubuntu/claude-code-bwrap-workaround/probe.py
-Exit code 1
-apply-seccomp: write /proc/self/setgroups (nested userns is capability-restricted; caller must provide CAP_SYS_ADMIN): Permission denied
-$ ps -eo pid,ppid,comm
-Exit code 1
-apply-seccomp: write /proc/self/setgroups (nested userns is capability-restricted; caller must provide CAP_SYS_ADMIN): Permission denied
-$ cat /proc/sys/user/max_user_namespaces
+$ echo ok
 Exit code 1
 apply-seccomp: write /proc/self/setgroups (nested userns is capability-restricted; caller must provide CAP_SYS_ADMIN): Permission denied
   FAIL: ^Seccomp: 2 
@@ -42,7 +36,7 @@ bwrap's child runs as: bwrap (unconfined)
 /etc/apparmor.d/bwrap: present; /etc/apparmor.d/disable/bwrap-userns-restrict: present; apparmor_restrict_unprivileged_userns=1
 
 == 3. after apply
-Claude Code: 2.1.341 (Claude Code); kernel 7.0.0-48-generic; bubblewrap 0.11.1
+Claude Code: 2.1.357 (Claude Code); kernel 7.0.0-48-generic; bubblewrap 0.11.1
 bwrap resolves to: /usr/bin/bwrap
 bwrap's child runs as: bwrap (unconfined)
 /etc/apparmor.d/bwrap: present; /etc/apparmor.d/disable/bwrap-userns-restrict: present; apparmor_restrict_unprivileged_userns=1
@@ -79,7 +73,7 @@ $ ps -eo pid,ppid,comm
     PID    PPID COMMAND
       1       0 3
       2       1 bash
-      3       2 ps
+      4       2 ps
 $ cat /proc/sys/user/max_user_namespaces
 0
   pass: ^Seccomp: 2 
@@ -99,7 +93,7 @@ exit 0
 
 == 4. after a reboot (up 0 minutes)
 == 4. after a reboot
-Claude Code: 2.1.341 (Claude Code); kernel 7.0.0-48-generic; bubblewrap 0.11.1
+Claude Code: 2.1.357 (Claude Code); kernel 7.0.0-48-generic; bubblewrap 0.11.1
 bwrap resolves to: /usr/bin/bwrap
 bwrap's child runs as: bwrap (unconfined)
 /etc/apparmor.d/bwrap: present; /etc/apparmor.d/disable/bwrap-userns-restrict: present; apparmor_restrict_unprivileged_userns=1
@@ -136,7 +130,7 @@ $ ps -eo pid,ppid,comm
     PID    PPID COMMAND
       1       0 3
       2       1 bash
-      3       2 ps
+      4       2 ps
 $ cat /proc/sys/user/max_user_namespaces
 0
   pass: ^Seccomp: 2 
@@ -159,19 +153,10 @@ bwrap's child runs as: bwrap//&unpriv_bwrap (enforce)
 /etc/apparmor.d/bwrap: absent; /etc/apparmor.d/disable/bwrap-userns-restrict: absent; apparmor_restrict_unprivileged_userns=1
 
 == 6. after revert
-Claude Code: 2.1.341 (Claude Code); kernel 7.0.0-48-generic; bubblewrap 0.11.1
+Claude Code: 2.1.357 (Claude Code); kernel 7.0.0-48-generic; bubblewrap 0.11.1
 bwrap resolves to: /usr/bin/bwrap
 bwrap's child runs as: bwrap//&unpriv_bwrap (enforce)
 /etc/apparmor.d/bwrap: absent; /etc/apparmor.d/disable/bwrap-userns-restrict: absent; apparmor_restrict_unprivileged_userns=1
-$ python3 /home/ubuntu/claude-code-bwrap-workaround/probe.py
-Exit code 1
-apply-seccomp: write /proc/self/setgroups (nested userns is capability-restricted; caller must provide CAP_SYS_ADMIN): Permission denied
-$ ps -eo pid,ppid,comm
-Exit code 1
-apply-seccomp: write /proc/self/setgroups (nested userns is capability-restricted; caller must provide CAP_SYS_ADMIN): Permission denied
-$ cat /proc/sys/user/max_user_namespaces
-Exit code 1
-apply-seccomp: write /proc/self/setgroups (nested userns is capability-restricted; caller must provide CAP_SYS_ADMIN): Permission denied
 $ python3 /home/ubuntu/claude-code-bwrap-workaround/probe.py
 Exit code 1
 apply-seccomp: write /proc/self/setgroups (nested userns is capability-restricted; caller must provide CAP_SYS_ADMIN): Permission denied

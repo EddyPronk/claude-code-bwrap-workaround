@@ -67,6 +67,34 @@ check "install.sh installs" "$(cat "$home/.local/bin/bwrap" 2>&1)" "claude-code-
 HOME=$home "$repo/install.sh" --uninstall >/dev/null 2>&1
 check "install.sh --uninstall removes ours" "$(ls "$home/.local/bin")" "bwrap" not
 
+# bwrap-path.sh on a throwaway managed settings file (no root needed for it).
+export CLAUDE_MANAGED_SETTINGS=$tmp/etc/managed-settings.json
+bp() { "$repo/bwrap-path.sh" "$@" 2>&1; }
+HOME=$home "$repo/install.sh" >/dev/null 2>&1
+out=$(HOME=$home "$repo/install.sh" 2>&1)
+check "install.sh says Claude Code 2.1.346+ needs sandbox.bwrapPath" "$out" "bwrap-path.sh set $home/.local/bin/bwrap"
+mkdir -p "$tmp/etc"
+echo '{"permissions": {"deny": ["Bash(curl:*)"]}, "sandbox": {"enabled": true}}' >"$CLAUDE_MANAGED_SETTINGS"
+out=$(bp set "$home/.local/bin/bwrap")
+check "bwrap-path.sh set" "$(bp get)" "^$home/.local/bin/bwrap$"
+check "bwrap-path.sh set keeps the other settings" "$(cat "$CLAUDE_MANAGED_SETTINGS")" '"enabled": true'
+check "bwrap-path.sh set keeps the other settings (2)" "$(cat "$CLAUDE_MANAGED_SETTINGS")" 'Bash\(curl:\*\)'
+check "bwrap-path.sh set refuses another program" "$(bp set /usr/bin/true)" "isn't this workaround's wrapper"
+check "bwrap-path.sh set refuses a relative path" "$(bp set .local/bin/bwrap)" "absolute path"
+check "a refused set leaves the setting" "$(bp get)" "^$home/.local/bin/bwrap$"
+out=$(HOME=$home "$repo/install.sh" 2>&1)
+check "install.sh sees sandbox.bwrapPath" "$out" "sandbox.bwrapPath names $home/.local/bin/bwrap: done"
+out=$(HOME=$home "$repo/install.sh" --uninstall 2>&1)
+check "install.sh --uninstall warns while sandbox.bwrapPath names it" "$out" "bwrap-path.sh unset"
+out=$(bp unset)
+check "bwrap-path.sh unset" "$(bp get)" "." not
+check "bwrap-path.sh unset keeps the other settings" "$(cat "$CLAUDE_MANAGED_SETTINGS")" '"enabled": true'
+echo '{"sandbox": {"bwrapPath": "/x"}}' >"$CLAUDE_MANAGED_SETTINGS"
+out=$(bp unset)
+check "bwrap-path.sh unset removes a file it leaves empty" "$(ls "$tmp/etc")" "managed-settings" not
+check "bwrap-path.sh unset without a file" "$(bp unset)" "was not set"
+unset CLAUDE_MANAGED_SETTINGS
+
 echo
 if [ $failed = 0 ]; then echo "wrapper-tests.sh: all passed"; else echo "wrapper-tests.sh: some FAILED"; fi
 exit $failed

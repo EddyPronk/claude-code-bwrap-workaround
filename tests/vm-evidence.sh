@@ -2,8 +2,9 @@
 # vm-evidence.sh — record evidence/apparmor-profile.log and evidence/unix-socket-escape.log in the
 # test VM (tests/vm-ubuntu2604), from the host. Before: the VM is running, the test user is signed in
 # to Claude Code, python3-seccomp is installed, this repo is in the test user's home folder as
-# ~/claude-code-bwrap-workaround, and neither workaround is in place. It reboots the VM once, and
-# leaves AppArmor stock and the wrapper uninstalled. The test user's home folder is written as
+# ~/claude-code-bwrap-workaround, and neither workaround is in place (the wrapper not installed,
+# sandbox.bwrapPath unset). It reboots the VM once, and leaves AppArmor stock, the wrapper uninstalled
+# and sandbox.bwrapPath unset. The test user's home folder is written as
 # /home/ubuntu in the logs.
 #   bash tests/vm-evidence.sh
 set -u
@@ -15,6 +16,10 @@ anon() { sed "s|/home/$user|/home/ubuntu|g; s|$user $user|ubuntu ubuntu|g"; }
 admin() {   # apply|revert|status [STEP]: tests/apparmor-profile.sh as the admin user
     echo "== ${2:+$2 }sudo bash tests/apparmor-profile.sh $1 (as ubuntu)"
     vm ubuntu "sudo bash -s $1" <"$repo/tests/apparmor-profile.sh"
+}
+bwrap_path() {   # set WRAPPER | unset | get: bwrap-path.sh as the admin user (Claude Code 2.1.346+)
+    [ "$1" = get ] || echo "== sudo ./bwrap-path.sh $* (as ubuntu)"
+    vm ubuntu "sudo bash -s $*" <"$repo/bwrap-path.sh"
 }
 as_user() { vm "$user" "bash -l ~/$in_vm/tests/$1 $(printf %q "$2") 2>&1"; echo "exit $?"; }
 reboot_vm() {
@@ -38,6 +43,7 @@ caps() {   # what any user's bwrap may do, outside Claude Code
 
 [ "$(vm "$user" 'bash -lc "command -v bwrap"')" = /usr/bin/bwrap ] \
     || { echo "vm-evidence.sh: the wrapper is installed in the VM; uninstall it first" >&2; exit 1; }
+[ -z "$(bwrap_path get)" ] || { echo "vm-evidence.sh: sandbox.bwrapPath is set in the VM; unset it first" >&2; exit 1; }
 
 {
     echo "# tests/vm-evidence.sh, $(date -u +%Y-%m-%d)"
@@ -65,6 +71,8 @@ caps() {   # what any user's bwrap may do, outside Claude Code
     echo; echo "== ./install.sh (this repo's workaround; stock AppArmor;" \
         "python3-seccomp $(vm ubuntu "dpkg-query -W -f '\${Version}' python3-seccomp"))"
     vm "$user" "~/$in_vm/install.sh" 2>&1 | head -1
+    bwrap_path set "$(vm "$user" 'echo $HOME')/.local/bin/bwrap"
     echo; as_user verify-unix-socket-escape.sh "filters from this repo's workaround (stock AppArmor)"
-    echo; vm "$user" "~/$in_vm/install.sh --uninstall" 2>&1
+    echo; bwrap_path unset
+    vm "$user" "~/$in_vm/install.sh --uninstall" 2>&1 | head -1
 } 2>&1 | anon | tee "$repo/evidence/unix-socket-escape.log"

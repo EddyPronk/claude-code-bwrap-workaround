@@ -10,5 +10,18 @@ pass: install.sh refuses to replace another bwrap
 pass: install.sh --uninstall leaves another bwrap
 pass: install.sh installs
 pass: install.sh --uninstall removes ours
+pass: install.sh says Claude Code 2.1.346+ needs sandbox.bwrapPath
+pass: bwrap-path.sh set
+pass: bwrap-path.sh set keeps the other settings
+pass: bwrap-path.sh set keeps the other settings (2)
+pass: bwrap-path.sh set refuses another program
+pass: bwrap-path.sh set refuses a relative path
+pass: a refused set leaves the setting
+pass: install.sh sees sandbox.bwrapPath
+pass: install.sh --uninstall warns while sandbox.bwrapPath names it
+pass: bwrap-path.sh unset
+pass: bwrap-path.sh unset keeps the other settings
+pass: bwrap-path.sh unset removes a file it leaves empty
+pass: bwrap-path.sh unset without a file
 
 wrapper-tests.sh: all passed

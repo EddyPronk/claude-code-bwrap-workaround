@@ -1,7 +1,8 @@
 #!/bin/bash
 # install.sh — install the workaround for the current user (no sudo): the bwrap wrapper in ~/.local/bin,
-# its helper in ~/.local/share/claude-code-bwrap-workaround.
-#   ./install.sh               install, then check what the shell finds as bwrap
+# its helper in ~/.local/share/claude-code-bwrap-workaround. Claude Code 2.1.346 and later also need an
+# admin to point the managed setting sandbox.bwrapPath at the wrapper, once: sudo ./bwrap-path.sh set
+#   ./install.sh               install, then check what Claude Code will run as bwrap
 #   ./install.sh --uninstall   remove both files
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
@@ -20,6 +21,10 @@ if [ "${1:-}" = --uninstall ]; then
     rm -f "$SHARE/seccomp-exec.py"
     rmdir "$SHARE" 2>/dev/null || true
     echo "removed the workaround ($BIN, $SHARE/seccomp-exec.py)"
+    if [ "$("$here/bwrap-path.sh" get 2>/dev/null)" = "$BIN" ]; then
+        echo "note: Claude Code's managed sandbox.bwrapPath still names $BIN, which is gone." >&2
+        echo "  Ask an admin to run:  sudo $here/bwrap-path.sh unset" >&2
+    fi
     exit 0
 fi
 
@@ -38,6 +43,22 @@ fi
 install -D -m 644 "$here/seccomp-exec.py" "$SHARE/seccomp-exec.py"
 install -D -m 755 "$here/bwrap" "$BIN"
 echo "installed $BIN and $SHARE/seccomp-exec.py"
+
+# Claude Code 2.1.346 and later run /usr/bin/bwrap by its absolute path, or the managed setting
+# sandbox.bwrapPath: the wrapper on PATH is then not used (earlier versions find bwrap on PATH).
+managed=$("$here/bwrap-path.sh" get 2>/dev/null || true)
+if [ "$managed" = "$BIN" ]; then
+    echo "Claude Code's managed sandbox.bwrapPath names $BIN: done"
+    exit 0
+fi
+if [ -n "$managed" ]; then
+    echo "note: Claude Code's managed sandbox.bwrapPath names $managed, not $BIN." >&2
+else
+    echo "note: Claude Code 2.1.346 and later run /usr/bin/bwrap, not the bwrap on PATH, unless the" >&2
+    echo "  managed setting sandbox.bwrapPath names this wrapper." >&2
+fi
+echo "  For those versions, ask an admin to run once:  sudo $here/bwrap-path.sh set $BIN" >&2
+echo "  Until then, Claude Code 2.1.346+ gives the same apply-seccomp error. Older versions:" >&2
 
 hash -r
 found=$(command -v bwrap || true)
